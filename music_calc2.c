@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <ncurses.h>
 
 // enum for semitones
@@ -19,22 +20,43 @@ char output[21] = {"                     "};
 // HARMIN:    W‑H‑W‑W‑H‑3Hs‑H
 // MELMINASC: W‑H‑W‑W‑W‑W‑H
 // MELMINDES: W‑W‑H‑W‑W‑H‑W
-int tones[12] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
-int pattern[2][7] = {{2, 2, 1, 2, 2, 2, 1}, {2, 1, 2, 2, 1, 2, 2}};
+
+int pattern[5][7] = {
+  {2, 2, 1, 2, 2, 2, 1},
+  {2, 1, 2, 2, 1, 2, 2},
+  {2, 1, 2, 2, 1, 3, 1},
+  {2, 1, 2, 2, 2, 2, 1},
+  {2, 2, 1, 2, 2, 1, 2}
+};
+
+char scale_names[5][12] = {
+  {"MAJOR      \0"},
+  {"NAT MIN    \0"},
+  {"HAR MIN    \0"},
+  {"MEL MIN ASC\0"},
+  {"MEL MIN DES\0"},
+};
+
+// index 
+int patt_index;
+
 // Array to hold tone values of scale
 int scale[7];
 // whole/sharp/flat
 int mod = WHOLE;
 // Header node of list
-struct Node* header = NULL;
+struct Node* note_header = NULL;
+struct Node* tone_header = NULL;
 // current node of note list
-struct Node* curr_node = NULL; 
-
+struct Node* curr_note_node = NULL;
+struct Node* curr_tone_node = NULL;
+ 
 char notes[7] = {'C', 'D', 'E', 'F', 'G', 'A', 'B'};
+
 int note_tones[7] = { 1, 3, 5, 6, 8, 10, 12};
+int tones[12] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
 
-
-// circularly linked list function
+// circularly linked list functions
 void create_list();
 void insert_last(struct Node** node_ptr, int tone, char note);
 
@@ -45,10 +67,13 @@ void draw_win(); // redraws interface when called
 // input handler functions
 void change_key(); // updates position, scale, and output when button is pressed
 void change_semi();
+void change_scale();
 
 // music calculation functions
 void calc_scale();
+void calc_scale2();
 void name_notes();
+int calc_dist(int curr_tone, int target_tone);
 
 struct Node {
   int tone;
@@ -60,6 +85,18 @@ struct Node {
 int main() {
   create_list();
   win_setup();
+  clock_t t;
+  double elapsed;
+  t = clock();
+  calc_scale();
+  t = clock() - t;
+  elapsed = ((double)t)/CLOCKS_PER_SEC;
+  mvprintw(2, 3, "%24f time", elapsed);
+  t = clock();
+  calc_scale2();
+  t = clock() - t;
+  elapsed = ((double)t)/CLOCKS_PER_SEC;
+  mvprintw(3, 3, "%24f time", elapsed); 
   char input;
   while(1) {
     input = getch();
@@ -72,6 +109,7 @@ int main() {
         change_semi();
         break;
       case 'c':
+        change_scale();
         break;
       default:
         break;
@@ -82,9 +120,14 @@ int main() {
 
 void create_list() {
   for (int i = 0; i<7; i++) {
-    insert_last(&header, note_tones[i], notes[i]);
+    insert_last(&note_header, note_tones[i], notes[i]);
   }
-  curr_node = header;
+  curr_note_node = note_header;
+
+  for (int i = 0; i<12; i++) {
+    insert_last(&tone_header, tones[i], NULL);
+  }
+  curr_tone_node = tone_header;
 }
 
 void insert_last(struct Node** node_ptr, int tone, char note) {
@@ -113,15 +156,12 @@ void insert_last(struct Node** node_ptr, int tone, char note) {
 void win_setup() { 
   initscr();
   noecho();
-  win = newwin(6, 25, 0, 0);
+  win = newwin(6, 32, 0, 0);
   draw_win();
 }
 
 void draw_win() {
-  calc_scale();
-  name_notes();
   char mod_char;
-
   switch (mod) {
     case WHOLE:
       mod_char = ' ';
@@ -133,67 +173,97 @@ void draw_win() {
       mod_char = 'b';
       break;
   }
-  mvprintw(4, 1, "%c", curr_node -> note);
+  calc_scale();
+  name_notes();
+
+  mvprintw(4, 1, "%c", curr_note_node -> note);
   mvprintw(4, 2, "%c", mod_char);
+  mvprintw(4, 20, "%s", &scale_names[patt_index][0]);
   box(win, 0, 0);
   wrefresh(win);
-  //mvprintw(1, 1, "%s", output);
 }
 
 void change_key() {
-  curr_node = curr_node -> next;
+  curr_note_node = curr_note_node -> next;
+  while(curr_tone_node->tone != curr_note_node->tone) {
+    curr_tone_node = curr_tone_node->next;
+  }
 }
 
 void change_semi() {
   mod = (mod + 1) % 3;
+  
+}
+
+void change_scale() {
+  patt_index = (patt_index + 1) % 5;
 }
 
 void calc_scale() {
-  int tone = curr_node -> tone;
-  
   switch(mod) {
     case 1:
-      tone++;
+      curr_tone_node = curr_tone_node->next;
       break;
     case 2:
-      tone--;
+      curr_tone_node = curr_tone_node->prev;
       break;
     default:
       break;
   }
   
   for (int i=0; i<7; i++) {
-    scale[i] = tone;
-    tone += pattern[0][i];
-    if (tone > 12) {
-      tone = tone % 12;
+    scale[i] = curr_tone_node -> tone;
+    int dist = pattern[patt_index][i];
+    for (dist;dist>0;dist--) {
+      curr_tone_node = curr_tone_node -> next;
     }
   }
 };
 
-void name_notes() {
-  for (int i=0; i<7; i++) {
-    int str_index = 1;
-    int curr_tone = curr_node->tone;
-    int scale_tone = scale[i];
-    int tone_diff =   abs(scale_tone - curr_tone);
-    mvprintw(1, i*3+1, " %c  ", curr_node->note);
-    mvprintw(2, i*3+1, "%2d", curr_tone);
-    mvprintw(3, i*3+1, "%3d", tone_diff);
+void calc_scale2() {
+  switch(mod) {
+    case 1:
+      curr_tone_node = curr_tone_node->next;
+      break;
+    case 2:
+      curr_tone_node = curr_tone_node->prev;
+  }
+  scale[0] = curr_tone_node->tone;
+  for (int i=1;i<7;i++) {
+    scale[i]=scale[i-1]+pattern[patt_index][i-1];
+  }
+}
 
-    while(curr_tone != scale_tone) {
-      if (mod != 0) {
-        curr_tone %= 12;
+int calc_dist(int curr_tone, int target_tone) {
+    float a = (target_tone - curr_tone+12) / 12.0;
+    float b = ((target_tone - curr_tone) + 11) / 12.0;
+    float dist = (a - floor(0.5+b)) * 12.0;
+    dist = roundf(dist);
+    return (int) dist;
+}
+
+void name_notes() {
+  int scale_tone;
+  int curr_tone;
+  int str_index;
+  int dist;
+  int x = 1;
+  for (int i=0; i<7; i++) {
+      mvprintw(1, i*4+1, "%c  ", curr_note_node->note);
+      str_index=2;
+      scale_tone = scale[i];
+      curr_tone = curr_note_node->tone;
+      dist = calc_dist(curr_tone, scale_tone);
+      while (dist != 0) {
+        if (dist<0) {
+          mvprintw(1, i*4+str_index, "%c", 'b');
+          dist++;
+        } else {
+          mvprintw(1, i*4+str_index, "%c", '#');
+          dist--;
+        }
+        str_index++;
       }
-      if (curr_tone < scale_tone) {
-        mvprintw(1, i*3+2+str_index, "#");
-        curr_tone++;
-      } else {
-        mvprintw(1, i*3+2+str_index, "b");
-        curr_tone--;
-      }
-      str_index++;
-    }
-    curr_node = curr_node -> next;
+      curr_note_node = curr_note_node-> next;
   }
 }

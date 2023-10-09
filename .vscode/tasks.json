@@ -11,7 +11,8 @@
         "-o",
         "${fileDirname}/${fileBasenameNoExtension}",
         "-l",
-        "ncurses"
+        "ncurses",
+        "-lm"
       ],
       "options": {
         "cwd": "${fileDirname}"
