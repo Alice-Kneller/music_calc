@@ -19,7 +19,7 @@ char output[21] = {"                     "};
 // NATMIN:    W‑H‑W‑W‑H‑W‑W
 // HARMIN:    W‑H‑W‑W‑H‑3Hs‑H
 // MELMINASC: W‑H‑W‑W‑W‑W‑H
-// MELMINDES: W‑W‑H‑W‑W‑H‑W
+// MELMINDSC: W‑W‑H‑W‑W‑H‑W
 
 int pattern[5][7] = {
   {2, 2, 1, 2, 2, 2, 1},
@@ -34,8 +34,10 @@ char scale_names[5][12] = {
   {"NAT MIN    \0"},
   {"HAR MIN    \0"},
   {"MEL MIN ASC\0"},
-  {"MEL MIN DES\0"},
+  {"MEL MIN DSC\0"},
 };
+
+int scale_asc[5] = { 1, 1, 1, 1, 0};
 
 // index 
 int patt_index;
@@ -44,21 +46,25 @@ int patt_index;
 int scale[7];
 // whole/sharp/flat
 int mod = WHOLE;
-// Header node of list
+// Header nodes for linked lists
 struct Node* note_header = NULL;
 struct Node* tone_header = NULL;
-// current node of note list
+struct Scale* scale_header = NULL;
+
+// Current nodes for linked lists
 struct Node* curr_note_node = NULL;
 struct Node* curr_tone_node = NULL;
- 
-char notes[7] = {'C', 'D', 'E', 'F', 'G', 'A', 'B'};
+struct Node* curr_scale_node = NULL;
 
+char notes[7] = {'C', 'D', 'E', 'F', 'G', 'A', 'B'};
 int note_tones[7] = { 1, 3, 5, 6, 8, 10, 12};
+
 int tones[12] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
 
 // circularly linked list functions
 void create_list();
-void insert_last(struct Node** node_ptr, int tone, char note);
+void dbl_insert_last(struct Node** node_ptr, int tone, char note);
+void sng_insert_last(struct Scale** scale_ptr, char** name, int** pattern, int ascend);
 
 // window functions
 void win_setup(); // sets up ncurses window [removed in embedded version]
@@ -80,11 +86,21 @@ struct Node {
   char note;
   struct Node* next;
   struct Node* prev;
+  int aligned;
+};
+
+struct Scale{
+  char* name;
+  int* pattern;
+  int ascend;
+  struct Scale* next;
 };
 
 int main() {
   create_list();
   win_setup();
+  int node_sz = sizeof(struct Node);
+  int scale_sz = sizeof(struct Scale);
   clock_t t;
   double elapsed;
   t = clock();
@@ -100,7 +116,6 @@ int main() {
   char input;
   while(1) {
     input = getch();
-
     switch(input) {
       case 'z':
         change_key();
@@ -120,17 +135,21 @@ int main() {
 
 void create_list() {
   for (int i = 0; i<7; i++) {
-    insert_last(&note_header, note_tones[i], notes[i]);
+    dbl_insert_last(&note_header, note_tones[i], notes[i]);
   }
   curr_note_node = note_header;
 
   for (int i = 0; i<12; i++) {
-    insert_last(&tone_header, tones[i], NULL);
+    dbl_insert_last(&tone_header, tones[i], NULL);
   }
   curr_tone_node = tone_header;
+
+  for (int i = 0; i<5; i++) {
+    sng_insert_last(&scale_header, scale_names[i][0], pattern[i][0], scale_asc[i]);
+  }
 }
 
-void insert_last(struct Node** node_ptr, int tone, char note) {
+void dbl_insert_last(struct Node** node_ptr, int tone, char note) {
   struct Node* new_node_ptr = malloc(sizeof(struct Node));
   new_node_ptr -> tone = tone;
   new_node_ptr -> note = note;
@@ -141,15 +160,35 @@ void insert_last(struct Node** node_ptr, int tone, char note) {
     new_node_ptr -> prev = new_node_ptr;
     return;
   } else {
-    struct Node* last_node = *node_ptr;
-    while (last_node->next != *node_ptr) {
-      last_node = last_node->next;
-    }
-    new_node_ptr -> next = *node_ptr;
-    new_node_ptr -> prev = last_node;
-    last_node -> next = new_node_ptr;
-    (*node_ptr) -> prev = new_node_ptr;
-    int x = 1;
+    struct Node* tmp_prev = (*node_ptr)->prev;
+    new_node_ptr->next = *node_ptr;
+    new_node_ptr->prev = (*node_ptr)->prev;
+    (*node_ptr)->prev = new_node_ptr;
+    tmp_prev->next = new_node_ptr;
+    //struct Node* last_node = *node_ptr;  
+    // while (last_node->next != *node_ptr) {
+    //   last_node = last_node->next;
+    // }
+    // new_node_ptr -> next = *node_ptr;
+    // new_node_ptr -> prev = last_node;
+    // last_node -> next = new_node_ptr;
+    // (*node_ptr) -> prev = new_node_ptr;
+    // int x = 1;
+  }
+}
+
+void sng_insert_last(struct Scale** scale_ptr, char** name, int** pattern, int ascend) {
+  struct Scale* new_scale_ptr = malloc(sizeof(struct Scale));
+
+  if (*scale_ptr == NULL) {
+    *scale_ptr = new_scale_ptr;
+    new_scale_ptr->name = name;
+    new_scale_ptr->pattern = pattern;
+    new_scale_ptr->ascend = ascend;
+    new_scale_ptr->next = new_scale_ptr;
+    return;
+  } else {
+    
   }
 }
 
@@ -192,7 +231,6 @@ void change_key() {
 
 void change_semi() {
   mod = (mod + 1) % 3;
-  
 }
 
 void change_scale() {
@@ -227,8 +265,13 @@ void calc_scale2() {
       break;
     case 2:
       curr_tone_node = curr_tone_node->prev;
+      break;
+    default:
+      break;
   }
+
   scale[0] = curr_tone_node->tone;
+  
   for (int i=1;i<7;i++) {
     scale[i]=scale[i-1]+pattern[patt_index][i-1];
   }
@@ -249,7 +292,7 @@ void name_notes() {
   int dist;
   int x = 1;
   for (int i=0; i<7; i++) {
-      mvprintw(1, i*4+1, "%c  ", curr_note_node->note);
+      mvprintw(1, i*4+1, "%c   ", curr_note_node->note);
       str_index=2;
       scale_tone = scale[i];
       curr_tone = curr_note_node->tone;
