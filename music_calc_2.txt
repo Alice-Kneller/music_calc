@@ -1,0 +1,73 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <ncurses.h>
+#include <math.h>
+#include "music_calc.h"
+
+void calc_scale() {
+  switch(state.mod) {
+    case 1:
+      curr_nodes.tone = curr_nodes.tone->next;
+      break;
+    case 2:
+      curr_nodes.tone = curr_nodes.tone->prev;
+      break;
+  }
+  for (int i=0;i<7;++i) {
+    state.scale[i] = curr_nodes.tone->tone;
+    int offset = curr_nodes.scale->pattern[i];
+    while (offset != 0) {
+      if(curr_nodes.scale->ascend) {
+        curr_nodes.tone = curr_nodes.tone->next;
+      } else {
+        curr_nodes.tone = curr_nodes.tone->prev;
+      }
+      --offset;
+    }
+  }
+}
+
+int calc_tone_dist(int curr_tone, int target_tone) {
+    float a = (target_tone - curr_tone+12) / 12.0;
+    float b = ((target_tone - curr_tone) + 11) / 12.0;
+    float dist = (a - floor(0.5+b)) * 12.0;
+    dist = roundf(dist);
+    return (int)dist;
+}
+
+void name_notes() {
+  int str_index;
+  int scale_tone;
+  int curr_tone;
+  int dist;
+
+  for (int i=0; i<7; ++i) {
+    str_index = 1;
+    dist = calc_tone_dist(curr_nodes.note->tone, state.scale[i]);
+    scale_notes[i][0] = curr_nodes.note->note;
+    while (dist != 0) {
+      if (dist>0) {
+        scale_notes[i][str_index] = '#';
+        --dist;
+      } else {
+        scale_notes[i][str_index] = 'b'; 
+        ++dist;
+      }
+      ++str_index;
+    }
+    if (curr_nodes.scale->ascend) {
+      curr_nodes.note = curr_nodes.note->next;
+    } else {
+      curr_nodes.note = curr_nodes.note->prev;
+    }
+  }
+}
+
+void clear_notes() {
+  for(int i=0; i<7; ++i) {
+    for(int j=0; j<3; ++j) {
+      scale_notes[i][j] = ' '; 
+    }
+    scale_notes[i][3] = '\0';
+  }
+}

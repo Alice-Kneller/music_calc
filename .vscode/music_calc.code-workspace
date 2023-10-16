@@ -1,0 +1,14 @@
+{
+	"folders": [
+		{
+			"path": ".."
+		}
+	],
+	"settings": {
+		"files.associations": {
+			"mcdata.h": "c",
+			"math.h": "c",
+			"music_calc.h": "c"
+		}
+	}
+}

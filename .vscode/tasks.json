@@ -7,9 +7,10 @@
       "args": [
         "-fdiagnostics-color=always",
         "-g",
-        "${file}",
+        "${fileDirname}/*.c",
+        "${fileDirname}/*.h",
         "-o",
-        "${fileDirname}/${fileBasenameNoExtension}",
+        "${fileDirname}/music_calc",
         "-l",
         "ncurses",
         "-lm"
